@@ -32,8 +32,8 @@
 1. Клонуйте репозиторій:
 
 ```bash
- git clone [https://github.com/yourusername/vod-media-catalog.git](https://github.com/yourusername/vod-media-catalog.git)
- cd vod-media-catalog
+ git clone [https://github.com/***/cinema-media-catalog.git](https://github.com/***/cinema-media-catalog.git)
+ cd cinema-media-catalog
 ```
 
 2. Завантажте Go-модулі:
@@ -61,6 +61,7 @@ S3_PRIVATE_BUCKET=private-media
 RABBITMQ_URL=https://localrabbitmq.com
 RABBITMQ_USER=user
 RABBITMQ_PASSWORD=password
+SECRET_JWT_KEY=secret_jwt
 ```
 
 4. Запустіть сервіс:
@@ -74,6 +75,7 @@ go run cmd/app/main.go
 Проєкт побудований за принципами чистої архітектури (Clean Architecture / Deep Coding) та DDD:
 
 - cmd/ — точки входу в додаток.
+- internal/app — збір усіх залежностей, та запуск.
 - internal/delivery/rest/ — http-контролери запитів.
 - internal/service/ — бізнес-логіка (робота з медіа, жанрами та іншим).
 - internal/repository/ — робота з PostgreSQL та виконання складних SQL-запитів.
