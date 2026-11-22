@@ -15,10 +15,10 @@ db:
 
 s3:
   public_url: "localhost:9000"
-  url: "s3-minio:9000"
+  url: "minio:9000"
   public_bucket: "public-media"
   private_bucket: "raw-media"
 
 rabbitmq:
-  url: "broker-rabbitmq:5672"
+  url: "rabbitmq:5672"
   user: "guest"
