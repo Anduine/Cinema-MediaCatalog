@@ -13,6 +13,8 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const defaultConfigPath = "./configs/config.yaml"
+
 type Config struct {
 	Port          string         `yaml:"port" env:"PORT" env-default:"8080"`
 	Timeout       time.Duration  `yaml:"timeout" env:"TIMEOUT" env-default:"5s"`
@@ -153,7 +155,7 @@ func fetchConfigPath() string {
 	}
 
 	if result == "" {
-		result = "./configs/config.yaml"
+		result = defaultConfigPath
 	}
 
 	return result
