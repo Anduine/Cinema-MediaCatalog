@@ -8,7 +8,7 @@ import (
 func (r *postgresMediaRepo) GetAllTranslations(ctx context.Context) ([]*domain.Translation, error) {
 	query := `
 		SELECT id, name, language, type
-	  FROM translations 
+	  FROM media.translations 
 	  ORDER BY id ASC
 	`
 
@@ -26,13 +26,18 @@ func (r *postgresMediaRepo) GetAllTranslations(ctx context.Context) ([]*domain.T
 		}
 		translations = append(translations, t)
 	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return translations, nil
 }
 
 func (r *postgresMediaRepo) GetTranslationByID(ctx context.Context, id int) (*domain.Translation, error) {
 	query := `
 		SELECT id, name, language, type
-		FROM translations
+		FROM media.translations
 		WHERE id = $1
 	`
 
@@ -47,7 +52,7 @@ func (r *postgresMediaRepo) GetTranslationByID(ctx context.Context, id int) (*do
 
 func (r *postgresMediaRepo) CreateTranslation(ctx context.Context, input *domain.TranslationInput) (int, error) {
 	query := `
-		INSERT INTO translations (name, language, type)
+		INSERT INTO media.translations (name, language, type)
 		VALUES ($1, $2, $3) 
 		RETURNING id
 	`
@@ -64,7 +69,7 @@ func (r *postgresMediaRepo) CreateTranslation(ctx context.Context, input *domain
 
 func (r *postgresMediaRepo) UpdateTranslation(ctx context.Context, input *domain.TranslationInput) error {
 	query := `
-		UPDATE translations
+		UPDATE media.translations
 		SET name = $1, language = $2, type = $3
 		WHERE id = $4
 	`
@@ -84,7 +89,7 @@ func (r *postgresMediaRepo) UpdateTranslation(ctx context.Context, input *domain
 }
 
 func (r *postgresMediaRepo) DeleteTranslation(ctx context.Context, id int) error {
-	query := `DELETE FROM translations WHERE id = $1`
+	query := `DELETE FROM media.translations WHERE id = $1`
 
 	res, err := r.db.ExecContext(ctx, query, id)
 

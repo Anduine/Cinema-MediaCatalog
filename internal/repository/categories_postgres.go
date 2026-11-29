@@ -11,7 +11,7 @@ func (r *postgresMediaRepo) GetCategories(ctx context.Context) ([]*domain.Catego
 	query := `
 		SELECT
 			id, name, slug
-		FROM categories
+		FROM media.categories
 	`
 
 	var categories []*domain.Category
@@ -19,7 +19,7 @@ func (r *postgresMediaRepo) GetCategories(ctx context.Context) ([]*domain.Catego
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("categories not found in DB")
+			return nil, domain.ErrCategoryNotFound
 		}
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 func (r *postgresMediaRepo) GetStreamByID(ctx context.Context, id string) (*domain.Stream, error) {
 	query := `
 	SELECT id, episode_id, translation_id, master_playlist_url, status
-	FROM video_streams
+	FROM media.video_streams
 	WHERE id = $1`
 
 	row := r.db.QueryRowContext(ctx, query, id)
@@ -26,7 +26,7 @@ func (r *postgresMediaRepo) GetStreamByID(ctx context.Context, id string) (*doma
 func (r *postgresMediaRepo) CreateStream(ctx context.Context, input *domain.Stream) (string, error) {
 	var streamID string
 	query := `
-		INSERT INTO video_streams (id, episode_id, translation_id, master_playlist_url, status) 
+		INSERT INTO media.video_streams (id, episode_id, translation_id, master_playlist_url, status) 
 		VALUES ($1, $2, $3, '', $4)
 		ON CONFLICT (episode_id, translation_id) 
 		DO UPDATE SET status = EXCLUDED.status, master_playlist_url = '' 
@@ -43,7 +43,7 @@ func (r *postgresMediaRepo) CreateStream(ctx context.Context, input *domain.Stre
 
 func (r *postgresMediaRepo) UpdateStreamStatus(ctx context.Context, streamID string, status string, playlistURL string) error {
 	query := `
-		UPDATE video_streams 
+		UPDATE media.video_streams 
 		SET status = $1, master_playlist_url = $2 
 		WHERE id = $3
 	`
@@ -63,7 +63,7 @@ func (r *postgresMediaRepo) UpdateStreamStatus(ctx context.Context, streamID str
 
 func (r *postgresMediaRepo) UpdateStream(ctx context.Context, input *domain.Stream) error {
 	query := `
-		UPDATE video_streams 
+		UPDATE media.video_streams 
 		SET episode_id = $1, translation_id = $2,  master_playlist_url = $3, status = $4
 		WHERE id = $5
 	`
@@ -83,7 +83,7 @@ func (r *postgresMediaRepo) UpdateStream(ctx context.Context, input *domain.Stre
 
 func (r *postgresMediaRepo) DeleteStream(ctx context.Context, streamID string) error {
 	query := `
-		DELETE FROM video_streams
+		DELETE FROM media.video_streams
 		WHERE id = $1
 		`
 

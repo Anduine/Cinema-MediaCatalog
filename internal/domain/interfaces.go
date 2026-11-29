@@ -27,7 +27,8 @@ type IMediaRepository interface {
 	UpdateGenre(ctx context.Context, input *GenreInput) error
 	DeleteGenre(ctx context.Context, id int) error
 
-	GetMediaList(ctx context.Context, filter MediaFilter) ([]*MediaItem, int, error)
+	GetMediaList(ctx context.Context, filter MediaFilter) ([]*MediaItem, error)
+	GetMediaCount(ctx context.Context, filter MediaFilter) (int, error)
 	GetMediaBySlug(ctx context.Context, slug string) (*MediaDetail, error)
 	GetMediaByID(ctx context.Context, id string) (*MediaDetail, error)
 	GetMediaTree(ctx context.Context, id string) (*MediaTree, error)

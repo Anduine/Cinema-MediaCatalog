@@ -14,7 +14,7 @@ func (r *postgresMediaRepo) GetAllGenres(ctx context.Context) ([]*domain.Genre, 
 	query := `
 		SELECT
 			id, name, slug
-		FROM genres
+		FROM media.genres
 		ORDER BY id ASC
 	`
 
@@ -37,7 +37,6 @@ func (r *postgresMediaRepo) GetAllGenres(ctx context.Context) ([]*domain.Genre, 
 		}
 		genres = append(genres, g)
 	}
-
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
@@ -50,9 +49,9 @@ func (r *postgresMediaRepo) GetAllGenresDictionary(ctx context.Context) ([]*doma
 		SELECT 
 			c.slug, c.id, 
 			g.id, g.name, g.slug 
-		FROM categories c
-		JOIN category_genres cg ON c.id = cg.category_id
-		JOIN genres g ON cg.genre_id = g.id
+		FROM media.categories c
+		JOIN media.category_genres cg ON c.id = cg.category_id
+		JOIN media.genres g ON cg.genre_id = g.id
 		ORDER BY c.slug ASC, g.name ASC
 	`
 
@@ -103,10 +102,10 @@ func (r *postgresMediaRepo) GetGenreByID(ctx context.Context, id int) (*domain.G
 			g.id, g.name, g.slug,
 			COALESCE(
 				(SELECT string_agg(cg.category_id::text, ',') 
-				  FROM category_genres cg 
+				  FROM media.category_genres cg 
 				  WHERE cg.genre_id = g.id), 
 			'') as category_ids_str
-		FROM genres g
+		FROM media.genres g
 		WHERE g.id = $1
 	`
 
@@ -139,9 +138,9 @@ func (r *postgresMediaRepo) GetGenresByCategory(ctx context.Context, categorySlu
 	query := `
 		SELECT 
 		 g.id, g.name, g.slug 
-		FROM genres g
-		JOIN category_genres cg ON g.id = cg.genre_id
-		JOIN categories c ON c.id = cg.category_id
+		FROM media.genres g
+		JOIN media.category_genres cg ON g.id = cg.genre_id
+		JOIN media.categories c ON c.id = cg.category_id
 		WHERE c.slug = $1
 		ORDER BY g.name ASC
 	`
@@ -178,7 +177,7 @@ func (r *postgresMediaRepo) CreateGenre(ctx context.Context, genre *domain.Genre
 
 	var newGenreID int
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO genres (name, slug) 
+		INSERT INTO media.genres (name, slug) 
 		VALUES ($1, $2) RETURNING id
 	`, genre.Name, genre.Slug).Scan(&newGenreID)
 	if err != nil {
@@ -186,7 +185,7 @@ func (r *postgresMediaRepo) CreateGenre(ctx context.Context, genre *domain.Genre
 	}
 
 	if len(genre.CategoriesIDs) > 0 {
-		insertQuery := "INSERT INTO category_genres (category_id, genre_id) VALUES "
+		insertQuery := "INSERT INTO media.category_genres (category_id, genre_id) VALUES "
 		var args []any
 		var placeholders []string
 
@@ -220,7 +219,7 @@ func (r *postgresMediaRepo) UpdateGenre(ctx context.Context, genre *domain.Genre
 	defer tx.Rollback()
 
 	query := `
-		UPDATE genres
+		UPDATE media.genres
 		SET name = $1, slug = $2
 		WHERE id = $3
 	`
@@ -235,13 +234,13 @@ func (r *postgresMediaRepo) UpdateGenre(ctx context.Context, genre *domain.Genre
 		return domain.ErrGenreNotFound
 	}
 
-	_, err = tx.ExecContext(ctx, `DELETE FROM category_genres WHERE genre_id = $1`, genre.ID)
+	_, err = tx.ExecContext(ctx, `DELETE FROM media.category_genres WHERE genre_id = $1`, genre.ID)
 	if err != nil {
 		return err
 	}
 
 	if len(genre.CategoriesIDs) > 0 {
-		insertQuery := "INSERT INTO category_genres (category_id, genre_id) VALUES "
+		insertQuery := "INSERT INTO media.category_genres (category_id, genre_id) VALUES "
 		var args []any
 		var placeholders []string
 
@@ -264,7 +263,7 @@ func (r *postgresMediaRepo) UpdateGenre(ctx context.Context, genre *domain.Genre
 }
 
 func (r *postgresMediaRepo) DeleteGenre(ctx context.Context, id int) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM genres WHERE id = $1`, id)
+	res, err := r.db.ExecContext(ctx, `DELETE FROM media.genres WHERE id = $1`, id)
 
 	if err != nil {
 		return err

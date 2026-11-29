@@ -35,10 +35,10 @@ func (r *postgresMediaRepo) GetMediaBySlug(ctx context.Context, slug string) (*d
 					json_build_object('id', g.id, 'name', g.name, 'slug', g.slug)
 				) FILTER (WHERE g.id IS NOT NULL), '[]'
 			) AS genres
-		FROM media m
-		JOIN categories c ON m.category_id = c.id
-		LEFT JOIN media_genres mg ON m.id = mg.media_id
-		LEFT JOIN genres g ON mg.genre_id = g.id
+		FROM media.media m
+		JOIN media.categories c ON m.category_id = c.id
+		LEFT JOIN media.media_genres mg ON m.id = mg.media_id
+		LEFT JOIN media.genres g ON mg.genre_id = g.id
 		WHERE m.slug = $1
 		GROUP BY m.id, c.id
 	`
@@ -85,10 +85,10 @@ func (r *postgresMediaRepo) GetMediaByID(ctx context.Context, id string) (*domai
 					json_build_object('id', g.id, 'name', g.name, 'slug', g.slug)
 				) FILTER (WHERE g.id IS NOT NULL), '[]'
 			) AS genres
-		FROM media m
-		JOIN categories c ON m.category_id = c.id
-		LEFT JOIN media_genres mg ON m.id = mg.media_id
-		LEFT JOIN genres g ON mg.genre_id = g.id
+		FROM media.media m
+		JOIN media.categories c ON m.category_id = c.id
+		LEFT JOIN media.media_genres mg ON m.id = mg.media_id
+		LEFT JOIN media.genres g ON mg.genre_id = g.id
 		WHERE m.id = $1
 		GROUP BY m.id, c.id
 	`
@@ -122,7 +122,93 @@ func (r *postgresMediaRepo) GetMediaByID(ctx context.Context, id string) (*domai
 	return m, nil
 }
 
-func (r *postgresMediaRepo) GetMediaList(ctx context.Context, filter domain.MediaFilter) ([]*domain.MediaItem, int, error) {
+func (r *postgresMediaRepo) GetMediaCount(ctx context.Context, filter domain.MediaFilter) (int, error) {
+	whereString, args := r.buildWhere(filter)
+
+	countQuery := fmt.Sprintf(`
+		SELECT COUNT(m.id) 
+		FROM media.media m
+		JOIN media.categories c ON m.category_id = c.id
+		%s
+	`, whereString)
+
+	// slog.Debug("Запит у БД:", "countQuery", countQuery)
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return 0, err
+	}
+
+	return total, nil
+}
+
+func (r *postgresMediaRepo) GetMediaList(ctx context.Context, filter domain.MediaFilter) ([]*domain.MediaItem, error) {
+	whereString, args := r.buildWhere(filter)
+	orderClause := r.buildOrderBy(filter)
+
+	offset := (filter.Page - 1) * filter.Limit
+	limitOffsetClause := fmt.Sprintf("LIMIT %d OFFSET %d", filter.Limit, offset)
+
+	query := fmt.Sprintf(`
+		SELECT 
+ 	    m.id, m.title, m.slug, m.release_year,
+			m.rating, m.status, m.poster_url, 
+			c.name,
+			(
+				SELECT COALESCE(string_agg(g.name, ','), '')
+				FROM media.media_genres mg
+				JOIN media.genres g ON mg.genre_id = g.id
+				WHERE mg.media_id = m.id
+			) AS genres_str
+		FROM media.media m
+		JOIN media.categories c ON m.category_id = c.id
+		%s
+		%s
+		%s
+	`, whereString, orderClause, limitOffsetClause)
+
+	// slog.Debug("Запит у БД:", "query", query)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	// slog.Debug("rows Запиту:", "rows", rows)
+
+	var mediaList []*domain.MediaItem
+	for rows.Next() {
+		m := &domain.MediaItem{}
+		var genresStr string
+
+		err := rows.Scan(
+			&m.ID, &m.Title, &m.Slug, &m.ReleaseYear,
+			&m.Rating, &m.Status, &m.PosterURL,
+			&m.CategoryName,
+			&genresStr,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		if genresStr != "" {
+			m.GenresNames = strings.Split(genresStr, ",")
+		} else {
+			m.GenresNames = []string{}
+		}
+
+		mediaList = append(mediaList, m)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return mediaList, nil
+}
+
+func (r *postgresMediaRepo) buildWhere(filter domain.MediaFilter) (string, []any) {
 	var conditions []string
 	var args []any
 	argID := 0
@@ -143,8 +229,8 @@ func (r *postgresMediaRepo) GetMediaList(ctx context.Context, filter domain.Medi
 		argID++
 		conditions = append(conditions, fmt.Sprintf(`
 			EXISTS (
-				SELECT 1 FROM media_genres mg
-				JOIN genres g ON mg.genre_id = g.id
+				SELECT 1 FROM media.media_genres mg
+				JOIN media.genres g ON mg.genre_id = g.id
 				WHERE mg.media_id = m.id AND g.slug = ANY(string_to_array($%d, ','))
 			)
 		`, argID))
@@ -165,95 +251,22 @@ func (r *postgresMediaRepo) GetMediaList(ctx context.Context, filter domain.Medi
 		whereString = ""
 	}
 
-	var total int
-	countQuery := fmt.Sprintf(`
-		SELECT COUNT(m.id) 
-		FROM media m
-		JOIN categories c ON m.category_id = c.id
-		%s
-	`, whereString)
+	return whereString, args
+}
 
-	// slog.Debug("Запит у БД:", "countQuery", countQuery)
-
-	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-
-	if total == 0 {
-		return []*domain.MediaItem{}, 0, nil
-	}
-
-	var orderClause string
+func (r *postgresMediaRepo) buildOrderBy(filter domain.MediaFilter) string {
 	switch filter.Sort {
-	case "newest":
-		orderClause = "ORDER BY m.release_year DESC"
 	case "oldest":
-		orderClause = "ORDER BY m.release_year ASC"
+		return "ORDER BY m.release_year ASC"
 	case "title":
-		orderClause = "ORDER BY m.title ASC"
+		return "ORDER BY m.title ASC"
 	case "rating":
-		orderClause = "ORDER BY m.rating DESC"
-	default: // "newest"
-		orderClause = "ORDER BY m.release_year DESC"
+		return "ORDER BY m.rating DESC"
+	case "newest":
+		fallthrough
+	default:
+		return "ORDER BY m.release_year DESC"
 	}
-
-	offset := (filter.Page - 1) * filter.Limit
-	args = append(args, filter.Limit, offset)
-	limitOffsetClause := fmt.Sprintf("LIMIT $%d OFFSET $%d", argID+1, argID+2)
-
-	query := fmt.Sprintf(`
-		SELECT 
- 	    m.id, m.title, m.slug, m.release_year,
-			m.rating, m.status, m.poster_url, 
-			c.name,
-			(
-				SELECT COALESCE(string_agg(g.name, ','), '')
-				FROM media_genres mg
-				JOIN genres g ON mg.genre_id = g.id
-				WHERE mg.media_id = m.id
-			) AS genres_str
-		FROM media m
-		JOIN categories c ON m.category_id = c.id
-		%s
-		%s
-		%s
-	`, whereString, orderClause, limitOffsetClause)
-
-	// slog.Debug("Запит у БД:", "query", query)
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	// slog.Debug("rows Запиту:", "rows", rows)
-
-	var mediaList []*domain.MediaItem
-	for rows.Next() {
-		m := &domain.MediaItem{}
-		var genresStr string
-
-		err := rows.Scan(
-			&m.ID, &m.Title, &m.Slug, &m.ReleaseYear,
-			&m.Rating, &m.Status, &m.PosterURL,
-			&m.CategoryName,
-			&genresStr,
-		)
-		if err != nil {
-			return nil, 0, err
-		}
-
-		if genresStr != "" {
-			m.GenresNames = strings.Split(genresStr, ",")
-		} else {
-			m.GenresNames = []string{}
-		}
-
-		mediaList = append(mediaList, m)
-	}
-
-	return mediaList, total, nil
 }
 
 func (r *postgresMediaRepo) GetMediaTree(ctx context.Context, mediaID string) (*domain.MediaTree, error) {
@@ -264,12 +277,12 @@ func (r *postgresMediaRepo) GetMediaTree(ctx context.Context, mediaID string) (*
 			e.id, e.episode_number, e.title, e.duration, e.thumbnail_url,
 			vs.id, vs.status, vs.master_playlist_url,
 			t.id, t.name, t.language, t.type
-		FROM media m
-		JOIN categories c ON c.id = m.category_id
-		LEFT JOIN seasons s ON s.media_id = m.id
-		LEFT JOIN episodes e ON e.season_id = s.id
-		LEFT JOIN video_streams vs ON vs.episode_id = e.id
-		LEFT JOIN translations t ON vs.translation_id = t.id
+		FROM media.media m
+		JOIN media.categories c ON c.id = m.category_id
+		LEFT JOIN media.seasons s ON s.media_id = m.id
+		LEFT JOIN media.episodes e ON e.season_id = s.id
+		LEFT JOIN media.video_streams vs ON vs.episode_id = e.id
+		LEFT JOIN media.translations t ON vs.translation_id = t.id
 		WHERE m.id = $1
 		ORDER BY s.season_number ASC, e.episode_number ASC, t.name ASC
 	`
@@ -391,7 +404,7 @@ func (r *postgresMediaRepo) CreateMedia(ctx context.Context, input *domain.Media
 	var newMediaID string
 
 	query := `
-		INSERT INTO media (
+		INSERT INTO media.media (
 			id, title, slug, category_id, release_year, rating, countries, age_restriction, status, poster_url, description, created_at, updated_at
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -441,7 +454,7 @@ func (r *postgresMediaRepo) UpdateMedia(ctx context.Context, input *domain.Media
 	defer tx.Rollback()
 
 	query := `
-		UPDATE media 
+		UPDATE media.media 
 		SET title = $1, slug = $2, category_id = $3, release_year = $4, 
 		    rating = $5, countries = $6, age_restriction = $7, status = $8, 
 				poster_url = $9, description = $10, 
@@ -466,13 +479,13 @@ func (r *postgresMediaRepo) UpdateMedia(ctx context.Context, input *domain.Media
 		return domain.ErrMediaNotFound
 	}
 
-	_, err = tx.ExecContext(ctx, `DELETE FROM media_genres WHERE media_id = $1`, input.ID)
+	_, err = tx.ExecContext(ctx, `DELETE FROM media.media_genres WHERE media_id = $1`, input.ID)
 	if err != nil {
 		return fmt.Errorf("failed to delete old media_genres: %w", err)
 	}
 
 	if len(input.GenreIDs) > 0 {
-		insertGenresQuery := "INSERT INTO media_genres (media_id, genre_id) VALUES "
+		insertGenresQuery := "INSERT INTO media.media_genres (media_id, genre_id) VALUES "
 		var args []any
 		var placeholders []string
 
@@ -495,7 +508,7 @@ func (r *postgresMediaRepo) UpdateMedia(ctx context.Context, input *domain.Media
 }
 
 func (r *postgresMediaRepo) DeleteMedia(ctx context.Context, id string) error {
-	query := `DELETE FROM media WHERE id = $1`
+	query := `DELETE FROM media.media WHERE id = $1`
 
 	res, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {

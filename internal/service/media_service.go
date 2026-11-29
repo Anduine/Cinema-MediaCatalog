@@ -32,7 +32,16 @@ func (s *MediaService) GetMediaList(ctx context.Context, filter domain.MediaFilt
 		filter.Status = domain.MediaStatusAvailable
 	}
 
-	mediaList, total, err := s.repo.GetMediaList(ctx, filter)
+	total, err := s.repo.GetMediaCount(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if total == 0 {
+		return []*domain.MediaItem{}, total, nil
+	}
+
+	mediaList, err := s.repo.GetMediaList(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
