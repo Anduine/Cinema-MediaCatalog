@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"catalog-service/internal/domain"
-	"catalog-service/pkg/rabbitmq"
+	"catalog-service/pkg/broker"
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
@@ -19,16 +19,16 @@ type UploadService struct {
 	repo        domain.IMediaRepository
 	minioClient *minio.Client
 	storage     domain.IFileStorage
-	rabbit      *rabbitmq.Client
+	producer    broker.Producer
 	rawBucket   string
 }
 
-func NewUploadService(repo domain.IMediaRepository, minioClient *minio.Client, storage domain.IFileStorage, rabbit *rabbitmq.Client, rawBucket string) *UploadService {
+func NewUploadService(repo domain.IMediaRepository, minioClient *minio.Client, storage domain.IFileStorage, producer broker.Producer, rawBucket string) *UploadService {
 	return &UploadService{
 		repo:        repo,
 		minioClient: minioClient,
 		storage:     storage,
-		rabbit:      rabbit,
+		producer:    producer,
 		rawBucket:   rawBucket,
 	}
 }
@@ -81,9 +81,8 @@ func (s *UploadService) CompleteVideoUpload(ctx context.Context, input *domain.U
 		ObjectKey:     input.ObjectName,
 	}
 
-	err = s.rabbit.PublishEvent(ctx, "video_tasks", event)
-	if err != nil {
-		slog.Error("CRITICAL: Не вдалося відправити завдання в RabbitMQ", "streamID", input.StreamID, "error", err)
+	if err := s.publishVideoTask(ctx, event); err != nil {
+		slog.Error("Не вдалося відправити завдання в RabbitMQ", "streamID", input.StreamID, "error", err)
 		return fmt.Errorf("помилка при публікації івенту в RabbitMQ: %w", err)
 	}
 
@@ -146,10 +145,18 @@ func (s *UploadService) ProcessVideoUpload(ctx context.Context, meta domain.Uplo
 		ObjectKey:     objectKey,
 	}
 
-	err = s.rabbit.PublishEvent(ctx, "video_tasks", event)
-	if err != nil {
+	if err := s.publishVideoTask(ctx, event); err != nil {
 		return fmt.Errorf("помилка при публікації івенту в RabbitMQ: %w", err)
 	}
 
 	return nil
+}
+
+// publishVideoTask отправляет задачу транскодинга в общий topic-exchange.
+// Очередь video_tasks объявляет и биндит сам transcoder.
+func (s *UploadService) publishVideoTask(ctx context.Context, event domain.VideoUploadedEvent) error {
+	return s.producer.Publish(ctx, broker.ProduceOptions{
+		Exchange:   domain.EventsExchange,
+		RoutingKey: domain.VideoUploadedRoutingKey,
+	}, event)
 }
