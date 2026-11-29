@@ -117,6 +117,10 @@ func NewRouter(h *rest.MediaHandler, jwtManager *jwt.Manager) *chi.Mux {
 		internal.Post("/streams/status", h.TranscoderWebhook)
 	})
 
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		responseHTTP.JSONRespMessage(w, "Healthy", http.StatusOK)
+	})
+
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("Маршрут не знайдено:", "method", r.Method, "path", r.URL.Path)
 		responseHTTP.JSONError(w, "Маршрут не знайдено", http.StatusNotFound)

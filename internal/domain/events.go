@@ -1,5 +1,12 @@
 package domain
 
+const (
+	// EventsExchange — общий topic-exchange для всех событий платформы.
+	EventsExchange = "events_topic"
+	// VideoUploadedRoutingKey — событие о загруженном исходнике, его слушает transcoder.
+	VideoUploadedRoutingKey = "media.event.video_uploaded"
+)
+
 type VideoUploadedEvent struct {
 	StreamID      string `json:"stream_id"` // uuid
 	MediaID       string `json:"media_id"`

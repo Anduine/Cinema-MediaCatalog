@@ -1,7 +1,11 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"flag"
+	"io/fs"
+	"log/slog"
 	"os"
 	"time"
 
@@ -23,7 +27,7 @@ type Config struct {
 type LoggerConfig struct {
 	Env         string `yaml:"env" env:"ENV" env-default:"local"`
 	LogLevel    string `yaml:"log_level" env:"LOG_LEVEL" env-default:"info"`
-	LogTimeZone int    `yaml:"log_time_zone" env:"LOG_TIME_ZONE" env-default:"UTC"`
+	LogTimeZone int    `yaml:"log_time_zone" env:"LOG_TIME_ZONE" env-default:"0"`
 }
 
 type TokensConfig struct {
@@ -31,17 +35,17 @@ type TokensConfig struct {
 }
 
 type DBConfig struct {
-	Host     string `yaml:"host" env:"DB_HOST" env-required:"true"`
-	DBName   string `yaml:"db_name" env:"DB_NAME" env-required:"true"`
-	User     string `yaml:"user" env:"DB_USER" env-required:"true"`
-	Password string `yaml:"password" env:"DB_PASSWORD" env-required:"true"`
+	Host     string `yaml:"host" env:"DB_HOST"`
+	DBName   string `yaml:"db_name" env:"DB_NAME"`
+	User     string `yaml:"user" env:"DB_USER" `
+	Password string `yaml:"password" env:"DB_PASSWORD"`
 }
 
 type S3Config struct {
-	PublicURL       string `yaml:"public_url" env:"S3_PUBLIC_URL"`
-	URL             string `yaml:"url" env:"S3_URL"`
+	PublicURL       string `yaml:"public_url" env:"S3_PUBLIC_ADDRESS"`
+	URL             string `yaml:"url" env:"S3_ADDRESS"`
 	AccessKeyID     string `yaml:"access_key_id" env:"S3_ACCESS_KEY_ID"`
-	SecretAccessKey string `yaml:"secret_access_key" env:"S3_SECRET_ACCESS_KEY" env-required:"true"`
+	SecretAccessKey string `yaml:"secret_access_key" env:"S3_SECRET_ACCESS_KEY"`
 	PublicBucket    string `yaml:"public_bucket" env:"S3_PUBLIC_BUCKET"`
 	PrivateBucket   string `yaml:"private_bucket" env:"S3_PRIVATE_BUCKET"`
 }
@@ -49,28 +53,92 @@ type S3Config struct {
 type RabbitMQConfig struct {
 	URL      string `yaml:"url" env:"RABBITMQ_URL"`
 	User     string `yaml:"user" env:"RABBITMQ_USER"`
-	Password string `yaml:"password" env:"RABBITMQ_PASSWORD" env-required:"true"`
+	Password string `yaml:"password" env:"RABBITMQ_PASSWORD"`
 }
 
+// hierarchy: environment > .env > yaml-file > env-default.
 func MustLoadConfig() *Config {
-	_ = godotenv.Load()
-
-	path := fetchConfigPath()
-	if path == "" {
-		panic("config path is empty")
-	}
-
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		panic("config file does not exist: " + path)
-	}
+	loadDotEnv()
 
 	var cfg Config
 
-	if err := cleanenv.ReadConfig(path, &cfg); err != nil {
-		panic("Failed to load config: " + err.Error())
+	path := fetchConfigPath()
+
+	envLoaded := false
+
+	switch {
+	case path == "":
+		slog.Info("config path is empty, reading environment variables only")
+	case !hasConfigContent(path):
+		slog.Info("config file is missing or empty, reading environment variables only", "path", path)
+	default:
+		if err := cleanenv.ReadConfig(path, &cfg); err != nil {
+			slog.Error("failed to read config file, falling back to environment variables", "path", path, "err", err)
+			break
+		}
+		envLoaded = true
 	}
 
+	if !envLoaded {
+		readEnv(&cfg)
+	}
+
+	cfg.validate()
+
 	return &cfg
+}
+
+func readEnv(cfg *Config) {
+	if err := cleanenv.ReadEnv(cfg); err != nil {
+		slog.Error("failed to read environment variables", "err", err)
+	}
+}
+
+func loadDotEnv() {
+	if err := godotenv.Load(); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			slog.Info(".env file not found, using process environment")
+			return
+		}
+		slog.Warn("failed to load .env file, using process environment", "err", err)
+	}
+}
+
+func hasConfigContent(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("failed to read config file", "path", path, "err", err)
+		}
+		return false
+	}
+
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // UTF-8 BOM
+
+	return len(bytes.TrimSpace(data)) > 0
+}
+
+func (c *Config) validate() {
+	for _, setting := range []struct {
+		env   string
+		value string
+	}{
+		{"API_GATEWAY_URL", c.ApiGatewayURL},
+		{"SECRET_JWT_KEY", c.Tokens.SecretJWTKey},
+		{"DB_HOST", c.DB.Host},
+		{"DB_NAME", c.DB.DBName},
+		{"DB_USER", c.DB.User},
+		{"DB_PASSWORD", c.DB.Password},
+		{"S3_ADDRESS", c.S3.URL},
+		{"S3_PUBLIC_ADDRESS", c.S3.PublicURL},
+		{"S3_ACCESS_KEY_ID", c.S3.AccessKeyID},
+		{"S3_SECRET_ACCESS_KEY", c.S3.SecretAccessKey},
+		{"RABBITMQ_URL", c.RabbitMQ.URL},
+	} {
+		if setting.value == "" {
+			slog.Warn("setting is empty", "env", setting.env)
+		}
+	}
 }
 
 func fetchConfigPath() string {

@@ -20,7 +20,7 @@
 - Фонове (асинхронне) очищення HLS-сегментів (`.ts` та `.m3u8`) при видаленні потоків з бази даних.
 - Збереження прогресу перегляду користувачів.
 
-## 🛠 Локальний запуск
+## Локальний запуск
 
 ### Вимоги
 
@@ -42,27 +42,7 @@
 go mod download
 ```
 
-3. Створіть файл .env, або використовуйте docker-compose для встановлення env змінних:
-
-```
-PORT=8080
-TIMEOUT=5
-API_GATEWAY_URL=localhost:8080
-DB_HOST=localhost
-DB_NAME=cinema_db
-DB_USER=user
-DB_PASSWORD=password
-S3_PUBLIC_URL=https://localstorageurl.com
-S3_URL=localhost:9000
-S3_ACCESS_KEY_ID=access_key
-S3_SECRET_ACCESS_KEY=secret_key
-S3_PUBLIC_BUCKET=public-media
-S3_PRIVATE_BUCKET=private-media
-RABBITMQ_URL=https://localrabbitmq.com
-RABBITMQ_USER=user
-RABBITMQ_PASSWORD=password
-SECRET_JWT_KEY=secret_jwt
-```
+3. Створіть файл .env, на основі .env.example.
 
 4. Запустіть сервіс:
 

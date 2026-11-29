@@ -6,7 +6,7 @@ api_gateway_url: "http://localhost:4010"
 logger:
   env: "local"
   log_level: "debug"
-  log_time_zone: 3
+  log_time_zone: 2
 
 db:
   host: "localhost"
@@ -14,10 +14,10 @@ db:
   user: "cinema_app"
 
 s3:
-  url: "s3-minio:9000"
+  url: "minio:9000"
   public_bucket: "public-media"
   private_bucket: "raw-media"
 
 rabbitmq:
-  url: "broker-rabbitmq:5672"
+  url: "rabbitmq:5672"
   user: "guest"

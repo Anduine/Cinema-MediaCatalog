@@ -3,6 +3,7 @@ package domain
 import "errors"
 
 var (
+	ErrCategoryNotFound    = errors.New("category not found in DB")
 	ErrMediaNotFound       = errors.New("media not found in DB")
 	ErrGenreNotFound       = errors.New("genre not found in DB")
 	ErrSeasonNotFound      = errors.New("season not found in DB")

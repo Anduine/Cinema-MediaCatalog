@@ -6,7 +6,7 @@ api_gateway_url: "http://gateway:8080"
 logger:
   env: "local"
   log_level: "debug"
-  log_time_zone: 3
+  log_time_zone: 2
 
 db:
   host: "localhost"
